@@ -734,21 +734,50 @@
   /* UNLIMITED/REFINE: local rule-based refine over the adjustable settings. */
   var refineTextEl=document.getElementById("refineText"), refineStatusEl=document.getElementById("refineStatus");
   document.getElementById("refineApply").addEventListener("click", function(){
-    var t=" "+(refineTextEl.value||"").toLowerCase()+" "; var done=[];
+    var raw=" "+(refineTextEl.value||"").toLowerCase().replace(/[’‘]/g,"'")+" "; var done=[];
     var click=function(sel,attr,val){ var b=document.querySelector(sel+' ['+attr+'="'+val+'"]'); if(b){ b.click(); return true; } return false; };
+    /* NEGATION PASS FIRST (re-audit batch 4): a format or method named
+       under no / not / don't / without / never is EXCLUDED, never applied.
+       The cue's span is blanked before any positive matching, and if the
+       excluded thing is the current setting it is switched away from. */
+    var FMT_WORDS={jpg:"jpeg",jpeg:"jpeg",png:"png",webp:"webp"};
+    var METH_WORDS={ai:"ai",smooth:"smooth"};
+    var excludedFmt=[], excludedMeth=[];
+    var t=raw.replace(/\b(no|not|don't|dont|without|never)\b((?:\s+(?:make|it|the|a|an|use|using|as|to|be|very|too))*)\s+(jpg|jpeg|png|webp|ai|smooth)\b/g,
+      function(m,cue,mid,word){
+        if(FMT_WORDS[word]) excludedFmt.push(FMT_WORDS[word]);
+        else if(METH_WORDS[word]) excludedMeth.push(METH_WORDS[word]);
+        return " ";
+      });
+    var curFmt=(document.querySelector('#fmtSeg [aria-pressed="true"]')||{}).dataset ? document.querySelector('#fmtSeg [aria-pressed="true"]').dataset.fmt : null;
+    excludedFmt.forEach(function(f){
+      done.push("kept out: "+(f==="jpeg"?"JPG":f.toUpperCase())+" (as asked)");
+      if(curFmt===f){ click("#fmtSeg","data-fmt","png"); done.push("format was "+(f==="jpeg"?"JPG":f.toUpperCase())+" — switched to PNG"); curFmt="png"; }
+    });
+    excludedMeth.forEach(function(mh){
+      done.push("kept out: "+(mh==="ai"?"AI":"Smooth Resize")+" (as asked)");
+      if(mh==="ai" && state.mode==="ai"){ modeSmooth.click(); done.push("method → Smooth Resize"); }
+      if(mh==="smooth" && state.mode!=="ai"){ modeAI.click(); done.push("method → AI Upscale"); }
+    });
     var px=t.match(/(\d{3,5})\s*(px|pixels)/); var xm=t.match(/\b([234])\s*x\b/);
+    var wordMult={double:2,twice:2,triple:3,quadruple:4};
+    var wm=t.match(/\b(double|twice|triple|quadruple)\b/);
+    var tm=t.match(/\b(two|three|four)\s+times\b/);
     if(px){ if(click("#sizeSeg","data-size","custom")){ state.customEdge=Math.max(16,Math.min(8000,parseInt(px[1],10))); var ce=document.getElementById("customEdge"); if(ce){ ce.value=state.customEdge; } done.push("target long edge → "+state.customEdge+" px"); } }
     else if(xm){ if(click("#sizeSeg","data-size",xm[1]+"x")) done.push("size → "+xm[1]+"×"); }
+    else if(wm){ if(click("#sizeSeg","data-size",wordMult[wm[1]]+"x")) done.push("size → "+wordMult[wm[1]]+"× (\""+wm[1]+"\")"); }
+    else if(tm){ var tn={two:2,three:3,four:4}[tm[1]]; if(click("#sizeSeg","data-size",tn+"x")) done.push("size → "+tn+"×"); }
     else if(/\bbigger|larger\b/.test(t)){ var order=["2x","3x","4x","custom"]; var i=order.indexOf(state.size); if(i>=0&&i<3){ click("#sizeSeg","data-size",order[i+1]); done.push("size up → "+order[i+1]); } }
     else if(/\bsmaller\b/.test(t)){ var order2=["2x","3x","4x","custom"]; var j=order2.indexOf(state.size); if(j>0){ click("#sizeSeg","data-size",order2[j-1]); done.push("size down → "+order2[j-1]); } }
-    if(/\b(jpg|jpeg)\b/.test(t)){ click("#fmtSeg","data-fmt","jpeg"); done.push("format → JPG"); }
-    if(/\bwebp\b/.test(t)){ click("#fmtSeg","data-fmt","webp"); done.push("format → WebP"); }
-    if(/\bpng\b/.test(t)){ click("#fmtSeg","data-fmt","png"); done.push("format → PNG"); }
+    if(/\b(jpg|jpeg)\b/.test(t) && excludedFmt.indexOf("jpeg")<0){ click("#fmtSeg","data-fmt","jpeg"); done.push("format → JPG"); }
+    if(/\bwebp\b/.test(t) && excludedFmt.indexOf("webp")<0){ click("#fmtSeg","data-fmt","webp"); done.push("format → WebP"); }
+    if(/\bpng\b/.test(t) && excludedFmt.indexOf("png")<0){ click("#fmtSeg","data-fmt","png"); done.push("format → PNG"); }
+    if(/\blossless\b/.test(t) && excludedFmt.indexOf("png")<0){ click("#fmtSeg","data-fmt","png"); done.push("format → PNG (lossless)"); }
     var q=t.match(/quality\s*(\d{1,3})/); if(q){ var qv=Math.max(70,Math.min(100,parseInt(q[1],10))); qualityRange.value=qv; qualityRange.dispatchEvent(new Event("input",{bubbles:true})); qualityRange.dispatchEvent(new Event("change",{bubbles:true})); done.push("JPG/WebP quality → "+qv); }
-    if(/\b(smooth|fast)\b/.test(t)){ modeSmooth.click(); done.push("method → Smooth Resize"); }
-    if(/\b(ai|sharper)\b/.test(t)){ modeAI.click(); done.push("method → AI Upscale"); }
+    if(/\b(smooth|fast)\b/.test(t) && excludedMeth.indexOf("smooth")<0){ modeSmooth.click(); if(done.indexOf("method → Smooth Resize")<0) done.push("method → Smooth Resize"); }
+    if(/\b(ai|sharper)\b/.test(t) && excludedMeth.indexOf("ai")<0){ modeAI.click(); if(done.indexOf("method → AI Upscale")<0) done.push("method → AI Upscale"); }
     updatePlan();
-    refineStatusEl.textContent = done.length ? ("Refined: "+done.join(" · ")+". Press Upscale to run with these settings — the loaded image itself is untouched.") : "Nothing understood — try a size (4x, 5000 px, bigger), a format (JPG/PNG/WebP), quality 80, or smooth/AI. Nothing was changed.";
+    refineStatusEl.textContent = done.length ? ("Refined: "+done.join(" · ")+". Press Upscale to run with these settings — the loaded image itself is untouched.") : "Nothing understood — try a size (4x, double, 5000 px, bigger), a format (JPG/PNG/WebP, lossless), quality 80, or smooth/AI. Nothing was changed.";
   });
 })();
 </script>
