@@ -186,6 +186,30 @@
   .dlmeta{font-size:13.5px;color:var(--muted);margin-top:10px}
   footer{margin-top:26px;color:var(--faint);font-size:13px}
 </style>
+
+  <style id="craftgrid-same-system-upscaler">
+    /* CraftGrid layout language: white left controls, pale stage, dark export action. */
+    :root{--bg:#e9edf2;--panel:#ffffff;--panel-2:#eef1f5;--line:#cbd4df;--line-soft:#dbe1e9;--text:#1d2531;--muted:#5f6b7a;--faint:#8491a3;--accent:#20242c;--accent-dim:#eef1f5;--accent-ink:#ffffff;--amber:#8a5f08;--amber-bg:#fff8e6;--red:#b42318;--red-bg:#fff1f0;--green:#067647;}
+    body{background:#e9edf2;color:#1d2531;}
+    .app{max-width:1440px;margin:0 auto;}
+    header.top{background:#ffffff;border:1px solid #dbe1e9;border-radius:16px;padding:20px 22px;margin-bottom:18px;box-shadow:0 8px 24px rgba(31,41,55,.06);}
+    header.top h1{font-size:30px;color:#171a21;} .sub{color:#5f6b7a;} .honest{color:#6b5410;border-color:#dbe1e9;}
+    .drop,.filebar,.card{background:#ffffff;border-color:#dbe1e9;box-shadow:0 8px 24px rgba(31,41,55,.06);}
+    .drop:hover,.drop:focus-visible,.drop.dragover{border-color:#20242c;}
+    .drop .pick,.runbtn{background:#20242c;color:#ffffff;border-radius:10px;box-shadow:0 8px 20px rgba(23,26,33,.16);}
+    .filebar .change,.modebtn,.segbtn{background:#f6f7f9;color:#26303d;border-color:#ccd4df;}
+    .modebtn[aria-pressed="true"],.segbtn[aria-pressed="true"]{background:#eef1f5;border-color:#20242c;color:#171a21;}
+    .modebtn[aria-pressed="true"] small,.segbtn[aria-pressed="true"] small{color:#5f6b7a;}
+    .modebtn[aria-pressed="true"] .tagchip{background:#20242c;color:#ffffff;}
+    .modebtn .d{color:#5f6b7a;} .card h2{color:#687586;}
+    .plan{background:#f6f7f9;border-color:#dbe1e9;} .plan .how{color:#394454;border-top-color:#dbe1e9;} .plan .how b{color:#171a21;}
+    .ptrack{background:#e3e8ef;border-color:#dbe1e9;} .pfill{background:#20242c;}
+    .origwrap img,.compare{background:#dfe4eb;}
+    input[type="range"]{accent-color:#20242c;}
+    .dlbtn{display:flex;align-items:center;justify-content:center;width:100%;background:#171a21;color:#ffffff;border-radius:10px;min-height:54px;box-shadow:0 10px 22px rgba(23,26,33,.2);}
+    footer{color:#687586;}
+    @media (max-width:920px){header.top{padding:16px;}}
+  </style>
 </head>
 <body>
 <div class="app">
