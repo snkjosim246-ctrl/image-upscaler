@@ -254,12 +254,19 @@
         <button class="segbtn" type="button" data-size="4x" aria-pressed="false">4×</button>
         <button class="segbtn" type="button" data-size="4k" aria-pressed="false">4K<small>3840 px long edge</small></button>
         <button class="segbtn" type="button" data-size="8k" aria-pressed="false">8K<small>7680 px long edge</small></button>
+        <button class="segbtn" type="button" data-size="custom" aria-pressed="false">Custom<small>any long edge</small></button>
       </div>
+      <div class="qualityrow" id="customRow" style="display:none">
+        <label for="customEdge">Target long edge (px)</label>
+        <input type="number" id="customEdge" min="16" max="8000" step="1" value="5000" style="flex:1;min-height:40px" />
+      </div>
+      <p style="font-size:13px;color:var(--muted)">Presets are examples. Custom accepts any long edge up to 8000 px — above the AI model's native 2× the extra size is an honest smooth finish (no invented detail), exactly as the plan states. 8000 px is a browser-canvas/memory boundary, not an arbitrary cap.</p>
 
       <h2>Download format</h2>
       <div class="seg" id="fmtSeg" role="group" aria-label="Download format">
         <button class="segbtn sm" type="button" data-fmt="png" aria-pressed="true">PNG · lossless</button>
         <button class="segbtn sm" type="button" data-fmt="jpeg" aria-pressed="false">JPG · smaller file</button>
+        <button class="segbtn sm" type="button" data-fmt="webp" aria-pressed="false">WebP · modern</button>
       </div>
       <div class="qualityrow" id="qualityRow">
         <label for="qualityRange">JPG quality</label>
@@ -276,6 +283,13 @@
       <div class="warnbox amber" id="warnAI"></div>
       <div class="warnbox red" id="warnBig"></div>
       <div class="warnbox amber" id="warnInfo"></div>
+
+      <h2>Refine <span style="text-transform:none;letter-spacing:0">(adjust the current settings — nothing restarts)</span></h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input type="text" id="refineText" placeholder="e.g. make it 4x and JPG · use 5000 px · quality 80 · smooth and fast" style="flex:1;min-width:200px;min-height:44px;padding:8px 10px" aria-label="Refine the current upscale settings" />
+        <button type="button" id="refineApply" style="min-height:44px;padding:8px 16px;cursor:pointer">Refine</button>
+      </div>
+      <p id="refineStatus" style="font-size:13.5px;color:var(--muted);margin:8px 0 0">Refine changes the settings above only (size, format, quality, method). It never re-runs or alters an image by itself — press Upscale to apply. Content edits (“make the sky bluer”) are not possible in a one-shot upscale and are never faked.</p>
 
       <button class="runbtn" id="runBtn" type="button" disabled>Upscale</button>
       <button class="cancelbtn" id="cancelBtn" type="button">Cancel</button>
@@ -345,7 +359,7 @@
   var state = {
     img: null, origW: 0, origH: 0, fileName: "", baseName: "image", fileSize: 0,
     origURL: null,
-    mode: "ai", size: "2x", fmt: "png", quality: 92,
+    mode: "ai", size: "2x", fmt: "png", quality: 92, customEdge: 5000,
     busy: false, cancelled: false,
     resultCanvas: null, resultURL: null, resultBlob: null, resultHow: ""
   };
@@ -423,13 +437,14 @@
     var b = e.target.closest("[data-size]"); if(!b) return;
     state.size = b.getAttribute("data-size");
     sizeSeg.querySelectorAll("[data-size]").forEach(function(x){ x.setAttribute("aria-pressed", x===b ? "true" : "false"); });
+    var cr=document.getElementById("customRow"); if(cr) cr.style.display = state.size==="custom" ? "flex" : "none";
     updatePlan();
   });
   fmtSeg.addEventListener("click", function(e){
     var b = e.target.closest("[data-fmt]"); if(!b) return;
     state.fmt = b.getAttribute("data-fmt");
     fmtSeg.querySelectorAll("[data-fmt]").forEach(function(x){ x.setAttribute("aria-pressed", x===b ? "true" : "false"); });
-    qualityRow.classList.toggle("show", state.fmt==="jpeg");
+    qualityRow.classList.toggle("show", state.fmt==="jpeg" || state.fmt==="webp");
     if(state.resultCanvas) buildExport();
   });
   qualityRange.addEventListener("input", function(){
@@ -437,6 +452,7 @@
     qualityVal.textContent = state.quality;
   });
   qualityRange.addEventListener("change", function(){ if(state.resultCanvas) buildExport(); });
+  var customEdgeEl=document.getElementById("customEdge"); if(customEdgeEl) customEdgeEl.addEventListener("input", function(){ state.customEdge=Math.max(16,Math.min(8000,parseInt(customEdgeEl.value,10)||5000)); updatePlan(); });
 
   /* ---------- plan ---------- */
   function computePlan(){
@@ -448,7 +464,7 @@
       factor = parseInt(state.size, 10);
       tw = w * factor; th = h * factor;
     } else {
-      var targetLong = state.size === "4k" ? 3840 : 7680;
+      var targetLong = state.size === "custom" ? (state.customEdge || 5000) : (state.size === "4k" ? 3840 : 7680);
       factor = targetLong / longEdge;
       tw = Math.round(w * factor); th = Math.round(h * factor);
     }
@@ -512,7 +528,7 @@
 
     var infos = [];
     if(p.capped) infos.push("Output was capped at " + LONG_CAP + " px on the long edge, the maximum this tool allows.");
-    if(p.factor < 0.999 && (state.size === "4k" || state.size === "8k")){
+    if(p.factor < 0.999 && (state.size === "4k" || state.size === "8k" || state.size === "custom")){
       infos.push("Your image is already larger than the " + state.size.toUpperCase() + " target, so this will resize it down to fit, not enlarge it.");
     }
     warnInfo.textContent = infos.join(" ");
@@ -648,9 +664,9 @@
     return new Promise(function(resolve){
       if(!state.resultCanvas){ resolve(); return; }
       var canvas = state.resultCanvas;
-      var mime = state.fmt === "jpeg" ? "image/jpeg" : "image/png";
+      var mime = state.fmt === "jpeg" ? "image/jpeg" : (state.fmt === "webp" ? "image/webp" : "image/png");
       var srcCanvas = canvas;
-      if(state.fmt === "jpeg"){
+      if(state.fmt === "jpeg" || state.fmt === "webp"){
         // JPEG has no transparency — composite onto white so transparent areas don't turn black
         srcCanvas = document.createElement("canvas");
         srcCanvas.width = canvas.width; srcCanvas.height = canvas.height;
@@ -714,6 +730,26 @@
   });
 
   updatePlan();
+
+  /* UNLIMITED/REFINE: local rule-based refine over the adjustable settings. */
+  var refineTextEl=document.getElementById("refineText"), refineStatusEl=document.getElementById("refineStatus");
+  document.getElementById("refineApply").addEventListener("click", function(){
+    var t=" "+(refineTextEl.value||"").toLowerCase()+" "; var done=[];
+    var click=function(sel,attr,val){ var b=document.querySelector(sel+' ['+attr+'="'+val+'"]'); if(b){ b.click(); return true; } return false; };
+    var px=t.match(/(\d{3,5})\s*(px|pixels)/); var xm=t.match(/\b([234])\s*x\b/);
+    if(px){ if(click("#sizeSeg","data-size","custom")){ state.customEdge=Math.max(16,Math.min(8000,parseInt(px[1],10))); var ce=document.getElementById("customEdge"); if(ce){ ce.value=state.customEdge; } done.push("target long edge → "+state.customEdge+" px"); } }
+    else if(xm){ if(click("#sizeSeg","data-size",xm[1]+"x")) done.push("size → "+xm[1]+"×"); }
+    else if(/\bbigger|larger\b/.test(t)){ var order=["2x","3x","4x","custom"]; var i=order.indexOf(state.size); if(i>=0&&i<3){ click("#sizeSeg","data-size",order[i+1]); done.push("size up → "+order[i+1]); } }
+    else if(/\bsmaller\b/.test(t)){ var order2=["2x","3x","4x","custom"]; var j=order2.indexOf(state.size); if(j>0){ click("#sizeSeg","data-size",order2[j-1]); done.push("size down → "+order2[j-1]); } }
+    if(/\b(jpg|jpeg)\b/.test(t)){ click("#fmtSeg","data-fmt","jpeg"); done.push("format → JPG"); }
+    if(/\bwebp\b/.test(t)){ click("#fmtSeg","data-fmt","webp"); done.push("format → WebP"); }
+    if(/\bpng\b/.test(t)){ click("#fmtSeg","data-fmt","png"); done.push("format → PNG"); }
+    var q=t.match(/quality\s*(\d{1,3})/); if(q){ var qv=Math.max(70,Math.min(100,parseInt(q[1],10))); qualityRange.value=qv; qualityRange.dispatchEvent(new Event("input",{bubbles:true})); qualityRange.dispatchEvent(new Event("change",{bubbles:true})); done.push("JPG/WebP quality → "+qv); }
+    if(/\b(smooth|fast)\b/.test(t)){ modeSmooth.click(); done.push("method → Smooth Resize"); }
+    if(/\b(ai|sharper)\b/.test(t)){ modeAI.click(); done.push("method → AI Upscale"); }
+    updatePlan();
+    refineStatusEl.textContent = done.length ? ("Refined: "+done.join(" · ")+". Press Upscale to run with these settings — the loaded image itself is untouched.") : "Nothing understood — try a size (4x, 5000 px, bigger), a format (JPG/PNG/WebP), quality 80, or smooth/AI. Nothing was changed.";
+  });
 })();
 </script>
 </body>
