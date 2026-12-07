@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Image Upscaler</title>
+<style>
+  :root{
+    --bg:#0c1015;
+    --panel:#141a21;
+    --panel-2:#1a222c;
+    --line:#27313e;
+    --line-soft:#1e2731;
+    --text:#e9eef4;
+    --muted:#9aa7b5;
+    --faint:#6d7a89;
+    --accent:#2dd4bf;
+    --accent-dim:rgba(45,212,191,.14);
+    --accent-ink:#04211c;
+    --amber:#f0b64a;
+    --amber-bg:rgba(240,182,74,.10);
+    --red:#f28b8b;
+    --red-bg:rgba(242,139,139,.10);
+    --green:#4cc47e;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-size:16px;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  .app{width:100%;padding:18px clamp(12px,3vw,36px) 40px}
+
+  header.top{margin-bottom:16px}
+  h1{font-size:clamp(24px,4vw,34px);line-height:1.15;margin:0 0 6px;font-weight:750;letter-spacing:-.01em}
+  .sub{color:var(--muted);margin:0;max-width:70ch;font-size:15px}
+  .honest{
+    margin-top:14px;border:1px solid var(--line);border-left:3px solid var(--amber);
+    background:var(--amber-bg);border-radius:var(--radius);
+    padding:10px 14px;font-size:14px;color:#f3ddae;
+  }
+  .honest strong{color:var(--amber)}
+
+  /* Drop zone */
+  .drop{
+    border:1.5px dashed #3a4756;border-radius:14px;background:var(--panel);
+    padding:26px 18px;text-align:center;cursor:pointer;
+    transition:border-color .15s,background .15s;
+  }
+  .drop:hover,.drop:focus-visible{border-color:var(--accent);outline:none}
+  .drop.dragover{border-color:var(--accent);background:var(--accent-dim)}
+  .drop .big{font-size:17px;font-weight:650;margin:0 0 4px}
+  .drop .small{color:var(--muted);font-size:13.5px;margin:0}
+  .drop .pick{
+    display:inline-block;margin-top:12px;background:var(--accent);color:var(--accent-ink);
+    font-weight:700;border:0;border-radius:8px;padding:10px 20px;font-size:15px;cursor:pointer;min-height:44px;
+  }
+  .filebar{
+    display:none;margin-top:12px;border:1px solid var(--line);background:var(--panel);
+    border-radius:var(--radius);padding:10px 14px;font-size:14px;
+    align-items:center;gap:10px;flex-wrap:wrap;
+  }
+  .filebar.show{display:flex}
+  .filebar .fname{font-weight:650;word-break:break-all}
+  .filebar .fmeta{color:var(--muted)}
+  .filebar .change{margin-left:auto;background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;font-size:14px;min-height:40px}
+
+  /* Layout */
+  .layout{display:grid;grid-template-columns:400px 1fr;gap:18px;margin-top:18px;align-items:start}
+  @media (max-width:920px){.layout{grid-template-columns:1fr}}
+
+  .card{background:var(--panel);border:1px solid var(--line-soft);border-radius:14px;padding:18px}
+  .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--faint);margin:0 0 12px;font-weight:700}
+  .card h2:not(:first-child){margin-top:22px}
+
+  .modegrid{display:grid;gap:10px}
+  .modebtn{
+    text-align:left;background:var(--panel-2);border:1.5px solid var(--line);border-radius:var(--radius);
+    padding:13px 14px;cursor:pointer;color:var(--text);width:100%;
+  }
+  .modebtn .t{font-weight:700;font-size:16px;display:flex;align-items:center;gap:8px}
+  .modebtn .d{color:var(--muted);font-size:13.5px;margin-top:3px;line-height:1.45}
+  .modebtn[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-dim)}
+  .modebtn .tagchip{font-size:11px;font-weight:700;letter-spacing:.04em;padding:2px 8px;border-radius:99px;background:#26313e;color:#c6d2de}
+  .modebtn[aria-pressed="true"] .tagchip{background:var(--accent);color:var(--accent-ink)}
+  .modeload{font-size:12.5px;color:var(--faint);margin-top:8px}
+  .modeload.bad{color:var(--red)}
+
+  .seg{display:flex;flex-wrap:wrap;gap:8px}
+  .segbtn{
+    flex:1 1 auto;min-width:62px;min-height:46px;background:var(--panel-2);border:1.5px solid var(--line);
+    color:var(--text);border-radius:9px;font-size:16px;font-weight:650;cursor:pointer;padding:8px 10px;
+  }
+  .segbtn small{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-top:1px}
+  .segbtn[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-dim);color:#d9fffa}
+  .segbtn[aria-pressed="true"] small{color:#8fe8db}
+  .segbtn.sm{min-width:0;font-size:15px;min-height:44px}
+
+  .plan{
+    margin-top:16px;border:1px solid var(--line);border-radius:var(--radius);
+    background:#10161d;padding:12px 14px;font-size:14px;
+  }
+  .plan .prow{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+  .plan .k{color:var(--muted)}
+  .plan .v{font-weight:650;text-align:right;font-variant-numeric:tabular-nums}
+  .plan .how{margin-top:8px;padding-top:9px;border-top:1px solid var(--line-soft);color:#c9d6e2;font-size:13.5px}
+  .plan .how b{color:var(--accent)}
+
+  .warnbox{display:none;margin-top:12px;border-radius:var(--radius);padding:11px 13px;font-size:13.5px;line-height:1.5}
+  .warnbox.show{display:block}
+  .warnbox.amber{background:var(--amber-bg);border:1px solid rgba(240,182,74,.45);color:#f3ddae}
+  .warnbox.red{background:var(--red-bg);border:1px solid rgba(242,139,139,.45);color:#f6caca}
+  .warnbox + .warnbox{margin-top:8px}
+
+  .runbtn{
+    width:100%;margin-top:16px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;
+    font-size:17px;font-weight:750;padding:14px;cursor:pointer;min-height:52px;
+  }
+  .runbtn:disabled{opacity:.45;cursor:not-allowed}
+  .cancelbtn{
+    width:100%;margin-top:10px;background:transparent;color:var(--red);border:1.5px solid rgba(242,139,139,.5);
+    border-radius:10px;font-size:15px;font-weight:650;padding:11px;cursor:pointer;min-height:46px;display:none;
+  }
+  .cancelbtn.show{display:block}
+
+  .progresswrap{display:none;margin-top:16px}
+  .progresswrap.show{display:block}
+  .ptrack{height:10px;background:#0a0e13;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+  .pfill{height:100%;width:0%;background:var(--accent);border-radius:99px;transition:width .25s ease}
+  .pstatus{font-size:13.5px;color:var(--muted);margin-top:8px;min-height:20px}
+  .pstatus.err{color:var(--red)}
+  .pstatus.ok{color:var(--green)}
+
+  .qualityrow{display:none;margin-top:12px;align-items:center;gap:12px;font-size:14px;color:var(--muted)}
+  .qualityrow.show{display:flex}
+  .qualityrow input[type="range"]{flex:1;accent-color:var(--accent);min-height:36px}
+  .qualityrow .qv{font-weight:700;color:var(--text);min-width:38px;text-align:right}
+
+  /* Preview side */
+  .previewcard{min-height:300px}
+  .empty{color:var(--faint);text-align:center;padding:64px 20px;font-size:15px}
+  .origwrap{display:none}
+  .origwrap.show{display:block}
+  .origwrap img{max-width:100%;max-height:52vh;display:block;margin:0 auto;border-radius:8px;background:#0a0e13}
+  .imgmeta{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:12px;font-size:14px;color:var(--muted)}
+  .imgmeta b{color:var(--text);font-variant-numeric:tabular-nums}
+
+  .resultwrap{display:none;margin-top:20px;border-top:1px solid var(--line-soft);padding-top:18px}
+  .resultwrap.show{display:block}
+  .resultwrap h3{margin:0 0 4px;font-size:19px}
+  .madewith{color:var(--muted);font-size:13.5px;margin:0 0 14px}
+  .madewith b{color:var(--accent)}
+  .compare{
+    position:relative;border-radius:10px;overflow:hidden;background:#0a0e13;
+    touch-action:none;user-select:none;-webkit-user-select:none;cursor:ew-resize;line-height:0;
+  }
+  .compare img{display:block;width:100%;height:auto;pointer-events:none}
+  .compare .before-layer{position:absolute;inset:0;overflow:hidden}
+  .compare .divider{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45);transform:translateX(-1px)}
+  .compare .divider::after{
+    content:"‹ ›";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    background:#fff;color:#111;font-size:13px;font-weight:800;line-height:1;
+    padding:7px 8px;border-radius:99px;letter-spacing:1px;white-space:nowrap;
+  }
+  .compare .tag{
+    position:absolute;top:10px;font-size:12px;font-weight:700;letter-spacing:.05em;
+    background:rgba(0,0,0,.62);color:#fff;padding:4px 10px;border-radius:99px;line-height:1.4;
+  }
+  .compare .tag.b{left:10px}
+  .compare .tag.a{right:10px}
+  .sliderrow{display:flex;align-items:center;gap:12px;margin-top:10px;font-size:13px;color:var(--muted)}
+  .sliderrow input[type="range"]{flex:1;accent-color:var(--accent);min-height:40px}
+  .dlbtn{
+    display:inline-block;margin-top:16px;background:var(--accent);color:var(--accent-ink);text-decoration:none;
+    font-weight:750;font-size:16px;padding:13px 26px;border-radius:10px;min-height:50px;line-height:24px;
+  }
+  .dlbtn.disabled{opacity:.45;pointer-events:none}
+  .dlmeta{font-size:13.5px;color:var(--muted);margin-top:10px}
+  footer{margin-top:26px;color:var(--faint);font-size:13px}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <h1>Image Upscaler</h1>
+    <p class="sub">Enlarge a photo on your own device — AI sharpening for the best quality, or a fast smooth resize when speed matters. Nothing is uploaded; there is no account and no cost.</p>
+    <div class="honest"><strong>Honest note:</strong> AI upscaling sharpens and enlarges — it cannot invent true detail, and some stock sites reject upscaled images.</div>
+  </header>
+
+  <div class="drop" id="drop" role="button" tabindex="0" aria-label="Choose an image to upscale">
+    <p class="big">Drop an image here, or tap to choose one</p>
+    <p class="small">JPG, PNG or WebP · processed on this device only</p>
+    <button class="pick" id="pickBtn" type="button">Choose image</button>
+    <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" hidden />
+  </div>
+  <div class="filebar" id="filebar">
+    <span class="fname" id="fname"></span>
+    <span class="fmeta" id="fmeta"></span>
+    <button class="change" id="changeBtn" type="button">Change image</button>
+  </div>
+
+  <div class="layout">
+    <section class="card" aria-label="Upscale settings">
+      <h2>Method</h2>
+      <div class="modegrid">
+        <button class="modebtn" id="modeAI" type="button" aria-pressed="true">
+          <span class="t">AI Upscale <span class="tagchip">SHARPER</span></span>
+          <span class="d">An ESRGAN AI model runs in your browser (patch by patch, to keep memory in check). Best quality, but slow on big images. Natively 2× — bigger targets add a smooth finish, and the plan below always says exactly what will run.</span>
+        </button>
+        <button class="modebtn" id="modeSmooth" type="button" aria-pressed="false">
+          <span class="t">Smooth Resize <span class="tagchip">FAST</span></span>
+          <span class="d">Plain high-quality enlargement using the browser's canvas smoothing. No AI sharpening — edges stay soft — but it is fast and safe for very large images.</span>
+        </button>
+      </div>
+      <p class="modeload" id="modeload">AI model loads from CDN on first use (needs internet once).</p>
+
+      <h2>Output size</h2>
+      <div class="seg" id="sizeSeg" role="group" aria-label="Output size">
+        <button class="segbtn" type="button" data-size="2x" aria-pressed="true">2×</button>
+        <button class="segbtn" type="button" data-size="3x" aria-pressed="false">3×</button>
+        <button class="segbtn" type="button" data-size="4x" aria-pressed="false">4×</button>
+        <button class="segbtn" type="button" data-size="4k" aria-pressed="false">4K<small>3840 px long edge</small></button>
+        <button class="segbtn" type="button" data-size="8k" aria-pressed="false">8K<small>7680 px long edge</small></button>
+      </div>
+
+      <h2>Download format</h2>
+      <div class="seg" id="fmtSeg" role="group" aria-label="Download format">
+        <button class="segbtn sm" type="button" data-fmt="png" aria-pressed="true">PNG · lossless</button>
+        <button class="segbtn sm" type="button" data-fmt="jpeg" aria-pressed="false">JPG · smaller file</button>
+      </div>
+      <div class="qualityrow" id="qualityRow">
+        <label for="qualityRange">JPG quality</label>
+        <input type="range" id="qualityRange" min="70" max="100" value="92" />
+        <span class="qv" id="qualityVal">92</span>
+      </div>
+
+      <div class="plan" id="plan" aria-live="polite">
+        <div class="prow"><span class="k">Original</span><span class="v" id="planOrig">—</span></div>
+        <div class="prow"><span class="k">Output</span><span class="v" id="planOut">—</span></div>
+        <div class="how" id="planHow">Choose an image to see the plan.</div>
+      </div>
+
+      <div class="warnbox amber" id="warnAI"></div>
+      <div class="warnbox red" id="warnBig"></div>
+      <div class="warnbox amber" id="warnInfo"></div>
+
+      <button class="runbtn" id="runBtn" type="button" disabled>Upscale</button>
+      <button class="cancelbtn" id="cancelBtn" type="button">Cancel</button>
+
+      <div class="progresswrap" id="progressWrap">
+        <div class="ptrack"><div class="pfill" id="pfill"></div></div>
+        <div class="pstatus" id="pstatus"></div>
+      </div>
+    </section>
+
+    <section class="card previewcard" aria-label="Preview and result">
+      <h2>Preview</h2>
+      <div class="empty" id="emptyState">No image yet.<br />Choose a JPG, PNG or WebP above and it will appear here.</div>
+      <div class="origwrap" id="origWrap">
+        <img id="origImg" alt="Original image preview" />
+        <div class="imgmeta" id="origMeta"></div>
+      </div>
+
+      <div class="resultwrap" id="resultWrap">
+        <h3>Result</h3>
+        <p class="madewith" id="madeWith"></p>
+        <div class="compare" id="compareBox">
+          <img id="afterImg" alt="Upscaled image" />
+          <div class="before-layer" id="beforeLayer"><img id="beforeImg" alt="Original image, for comparison" /></div>
+          <div class="divider" id="divider"></div>
+          <span class="tag b">BEFORE</span>
+          <span class="tag a">AFTER</span>
+        </div>
+        <div class="sliderrow">
+          <span>Before</span>
+          <input type="range" id="compareRange" min="0" max="100" value="50" aria-label="Before and after comparison slider" />
+          <span>After</span>
+        </div>
+        <div class="imgmeta" id="resultMeta"></div>
+        <a class="dlbtn" id="dlBtn" href="#" download>Download upscaled image</a>
+        <p class="dlmeta" id="dlMeta"></p>
+      </div>
+    </section>
+  </div>
+
+  <footer>AI mode uses UpscalerJS + TensorFlow.js with the default ESRGAN 2× model, loaded from the jsDelivr CDN. All processing happens in this browser tab — closing the tab discards the result.</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@upscalerjs/default-model@1.0.0/dist/umd/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/upscaler@1.0.0/dist/browser/umd/upscaler.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var drop=$("drop"), fileInput=$("fileInput"), pickBtn=$("pickBtn"), changeBtn=$("changeBtn"),
+      filebar=$("filebar"), fname=$("fname"), fmeta=$("fmeta"),
+      modeAI=$("modeAI"), modeSmooth=$("modeSmooth"), modeload=$("modeload"),
+      sizeSeg=$("sizeSeg"), fmtSeg=$("fmtSeg"),
+      qualityRow=$("qualityRow"), qualityRange=$("qualityRange"), qualityVal=$("qualityVal"),
+      planOrig=$("planOrig"), planOut=$("planOut"), planHow=$("planHow"),
+      warnAI=$("warnAI"), warnBig=$("warnBig"), warnInfo=$("warnInfo"),
+      runBtn=$("runBtn"), cancelBtn=$("cancelBtn"),
+      progressWrap=$("progressWrap"), pfill=$("pfill"), pstatus=$("pstatus"),
+      emptyState=$("emptyState"), origWrap=$("origWrap"), origImg=$("origImg"), origMeta=$("origMeta"),
+      resultWrap=$("resultWrap"), madeWith=$("madeWith"),
+      compareBox=$("compareBox"), beforeLayer=$("beforeLayer"), beforeImg=$("beforeImg"),
+      afterImg=$("afterImg"), divider=$("divider"), compareRange=$("compareRange"),
+      resultMeta=$("resultMeta"), dlBtn=$("dlBtn"), dlMeta=$("dlMeta");
+
+  var LONG_CAP = 8000;
+  var state = {
+    img: null, origW: 0, origH: 0, fileName: "", baseName: "image", fileSize: 0,
+    origURL: null,
+    mode: "ai", size: "2x", fmt: "png", quality: 92,
+    busy: false, cancelled: false,
+    resultCanvas: null, resultURL: null, resultBlob: null, resultHow: ""
+  };
+  var upscalerInstance = null;
+
+  function fmtBytes(b){
+    if(!b && b!==0) return "";
+    if(b < 1024) return b + " B";
+    if(b < 1024*1024) return (b/1024).toFixed(1) + " KB";
+    return (b/(1024*1024)).toFixed(2) + " MB";
+  }
+  function fmtMP(w,h){ return ((w*h)/1000000).toFixed(1) + " MP"; }
+  function fmtDims(w,h){ return w + " × " + h + " px"; }
+
+  /* ---------- file loading ---------- */
+  function openPicker(){ fileInput.click(); }
+  pickBtn.addEventListener("click", function(e){ e.stopPropagation(); openPicker(); });
+  changeBtn.addEventListener("click", openPicker);
+  drop.addEventListener("click", openPicker);
+  drop.addEventListener("keydown", function(e){ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openPicker(); } });
+  fileInput.addEventListener("change", function(){ if(fileInput.files && fileInput.files[0]) loadFile(fileInput.files[0]); });
+  ["dragenter","dragover"].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add("dragover"); }); });
+  ["dragleave","drop"].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove("dragover"); }); });
+  drop.addEventListener("drop", function(e){
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if(f) loadFile(f);
+  });
+  window.addEventListener("dragover", function(e){ e.preventDefault(); });
+  window.addEventListener("drop", function(e){ e.preventDefault(); });
+
+  function loadFile(file){
+    if(!/^image\/(jpeg|png|webp)$/.test(file.type) && !/\.(jpe?g|png|webp)$/i.test(file.name)){
+      setStatus("That file is not a JPG, PNG or WebP image.", "err"); progressWrap.classList.add("show");
+      return;
+    }
+    if(state.origURL) URL.revokeObjectURL(state.origURL);
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function(){
+      state.img = img; state.origW = img.naturalWidth; state.origH = img.naturalHeight;
+      state.fileName = file.name; state.fileSize = file.size;
+      state.baseName = file.name.replace(/\.[^.]+$/, "") || "image";
+      state.origURL = url;
+      fname.textContent = file.name;
+      fmeta.textContent = fmtDims(state.origW, state.origH) + " · " + fmtMP(state.origW, state.origH) + " · " + fmtBytes(file.size);
+      filebar.classList.add("show");
+      origImg.src = url;
+      emptyState.style.display = "none";
+      origWrap.classList.add("show");
+      origMeta.innerHTML = "<span>Original: <b>" + fmtDims(state.origW, state.origH) + "</b></span><span><b>" + fmtMP(state.origW, state.origH) + "</b></span>";
+      clearResult();
+      updatePlan();
+    };
+    img.onerror = function(){ setStatus("Could not read that image file.", "err"); progressWrap.classList.add("show"); };
+    img.src = url;
+  }
+
+  function clearResult(){
+    state.resultCanvas = null; state.resultBlob = null;
+    if(state.resultURL){ URL.revokeObjectURL(state.resultURL); state.resultURL = null; }
+    resultWrap.classList.remove("show");
+  }
+
+  /* ---------- settings ---------- */
+  function setMode(m){
+    state.mode = m;
+    modeAI.setAttribute("aria-pressed", m==="ai" ? "true" : "false");
+    modeSmooth.setAttribute("aria-pressed", m==="smooth" ? "true" : "false");
+    updatePlan();
+  }
+  modeAI.addEventListener("click", function(){ setMode("ai"); });
+  modeSmooth.addEventListener("click", function(){ setMode("smooth"); });
+
+  sizeSeg.addEventListener("click", function(e){
+    var b = e.target.closest("[data-size]"); if(!b) return;
+    state.size = b.getAttribute("data-size");
+    sizeSeg.querySelectorAll("[data-size]").forEach(function(x){ x.setAttribute("aria-pressed", x===b ? "true" : "false"); });
+    updatePlan();
+  });
+  fmtSeg.addEventListener("click", function(e){
+    var b = e.target.closest("[data-fmt]"); if(!b) return;
+    state.fmt = b.getAttribute("data-fmt");
+    fmtSeg.querySelectorAll("[data-fmt]").forEach(function(x){ x.setAttribute("aria-pressed", x===b ? "true" : "false"); });
+    qualityRow.classList.toggle("show", state.fmt==="jpeg");
+    if(state.resultCanvas) buildExport();
+  });
+  qualityRange.addEventListener("input", function(){
+    state.quality = parseInt(qualityRange.value, 10);
+    qualityVal.textContent = state.quality;
+  });
+  qualityRange.addEventListener("change", function(){ if(state.resultCanvas) buildExport(); });
+
+  /* ---------- plan ---------- */
+  function computePlan(){
+    var w = state.origW, h = state.origH;
+    if(!w || !h) return null;
+    var longEdge = Math.max(w, h);
+    var factor, tw, th;
+    if(state.size === "2x" || state.size === "3x" || state.size === "4x"){
+      factor = parseInt(state.size, 10);
+      tw = w * factor; th = h * factor;
+    } else {
+      var targetLong = state.size === "4k" ? 3840 : 7680;
+      factor = targetLong / longEdge;
+      tw = Math.round(w * factor); th = Math.round(h * factor);
+    }
+    var capped = false;
+    var outLong = Math.max(tw, th);
+    if(outLong > LONG_CAP){
+      var s = LONG_CAP / outLong;
+      tw = Math.round(tw * s); th = Math.round(th * s);
+      factor = factor * s; capped = true;
+    }
+    // decide what actually runs
+    var steps, aiUsed = false;
+    if(state.mode === "smooth"){
+      steps = factor <= 1.001 ? "Smooth resize only (image is already at or above the target size)"
+                              : "Smooth resize ×" + trimNum(factor);
+    } else {
+      if(factor <= 1.001){
+        steps = "No AI needed at this size — smooth resize to target only";
+      } else if(factor <= 2.001){
+        aiUsed = true;
+        steps = Math.abs(factor - 2) < 0.01
+          ? "AI 2× (pure AI pass, patch-based)"
+          : "AI 2×, then a smooth adjust down to the exact target";
+      } else {
+        aiUsed = true;
+        steps = "AI 2× + smooth finish ×" + trimNum(factor / 2);
+      }
+    }
+    return { tw: tw, th: th, factor: factor, capped: capped, steps: steps, aiUsed: aiUsed,
+             mp: (tw * th) / 1000000, longEdge: longEdge };
+  }
+  function trimNum(n){ return (Math.round(n * 100) / 100).toString(); }
+
+  function updatePlan(){
+    var p = computePlan();
+    if(!p){
+      planOrig.textContent = "—"; planOut.textContent = "—";
+      planHow.textContent = "Choose an image to see the plan.";
+      warnAI.classList.remove("show"); warnBig.classList.remove("show"); warnInfo.classList.remove("show");
+      runBtn.disabled = true;
+      return;
+    }
+    planOrig.textContent = fmtDims(state.origW, state.origH) + " (" + fmtMP(state.origW, state.origH) + ")";
+    planOut.textContent = fmtDims(p.tw, p.th) + " (" + p.mp.toFixed(1) + " MP)";
+    planHow.innerHTML = "Will run: <b>" + p.steps + "</b>";
+    runBtn.disabled = state.busy;
+    runBtn.textContent = state.mode === "ai" && p.aiUsed ? "Upscale with AI" : "Resize";
+
+    // warnings
+    var aiWarn = "";
+    if(state.mode === "ai" && p.aiUsed && p.longEdge > 2000){
+      aiWarn = "Large image for AI mode: the original is " + p.longEdge + " px on its long edge. AI patch processing will work through it tile by tile, but on a phone this can take several minutes or run out of memory. Smooth Resize is the safer choice for very large images — you can still proceed with AI if you want.";
+    }
+    warnAI.textContent = aiWarn; warnAI.classList.toggle("show", !!aiWarn);
+
+    var bigWarn = "";
+    if(p.mp > 24){
+      bigWarn = "Heavy output: about " + p.mp.toFixed(0) + " megapixels (" + fmtDims(p.tw, p.th) + "). Building an image this large in a phone browser uses a lot of memory and the tab may crash. You can still proceed — if it fails, try a smaller target.";
+    }
+    warnBig.textContent = bigWarn; warnBig.classList.toggle("show", !!bigWarn);
+
+    var infos = [];
+    if(p.capped) infos.push("Output was capped at " + LONG_CAP + " px on the long edge, the maximum this tool allows.");
+    if(p.factor < 0.999 && (state.size === "4k" || state.size === "8k")){
+      infos.push("Your image is already larger than the " + state.size.toUpperCase() + " target, so this will resize it down to fit, not enlarge it.");
+    }
+    warnInfo.textContent = infos.join(" ");
+    warnInfo.classList.toggle("show", infos.length > 0);
+  }
+
+  /* ---------- status / progress ---------- */
+  function setStatus(msg, cls){
+    pstatus.textContent = msg;
+    pstatus.className = "pstatus" + (cls ? " " + cls : "");
+  }
+  function setProgress(pct){
+    pfill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  }
+  function nextFrame(){ return new Promise(function(r){ requestAnimationFrame(function(){ setTimeout(r, 0); }); }); }
+
+  /* ---------- smooth resize (stepped, high quality) ---------- */
+  function drawToCanvas(source, sw, sh){
+    var c = document.createElement("canvas"); c.width = sw; c.height = sh;
+    var ctx = c.getContext("2d");
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source, 0, 0, sw, sh);
+    return c;
+  }
+  async function smoothResize(source, sw, sh, tw, th, onFrac){
+    var cur = drawToCanvas(source, sw, sh);
+    var guard = 0;
+    while((cur.width < tw || cur.height < th) && guard < 12){
+      guard++;
+      var scale = Math.min(2, tw / cur.width, th / cur.height);
+      if(scale <= 1) break;
+      var nw = Math.round(cur.width * scale), nh = Math.round(cur.height * scale);
+      if(nw >= tw && nh >= th){ nw = tw; nh = th; }
+      cur = drawToCanvas(cur, nw, nh);
+      if(onFrac) onFrac(Math.min(0.9, (cur.width * cur.height) / (tw * th)));
+      await nextFrame();
+      if(state.cancelled) throw new Error("CANCELLED");
+    }
+    if(cur.width !== tw || cur.height !== th){
+      cur = drawToCanvas(cur, tw, th);
+    }
+    if(onFrac) onFrac(1);
+    return cur;
+  }
+
+  /* ---------- AI upscale ---------- */
+  async function aiUpscale2x(img, onFrac){
+    if(typeof window.Upscaler === "undefined"){
+      throw new Error("The AI library did not load. Check your internet connection, reload the page, or use Smooth Resize.");
+    }
+    if(!upscalerInstance){
+      setStatus("Loading the AI model (first run downloads it from CDN)…");
+      upscalerInstance = new window.Upscaler();
+      if(upscalerInstance.warmup){
+        try { await upscalerInstance.warmup({ patchSize: 64, padding: 2 }); } catch(e){ /* warmup is optional */ }
+      }
+    }
+    if(state.cancelled) throw new Error("CANCELLED");
+    setStatus("AI is upscaling patch by patch — this can take a while on a phone…");
+    var src = await upscalerInstance.upscale(img, {
+      patchSize: 64,
+      padding: 2,
+      awaitNextFrame: true,
+      progress: function(rate){
+        var p = parseFloat(rate);
+        if(!isNaN(p)){ if(p <= 1) p = p * 100; onFrac(Math.max(0, Math.min(1, p / 100))); }
+      }
+    });
+    if(state.cancelled) throw new Error("CANCELLED");
+    var out = new Image();
+    await new Promise(function(res, rej){ out.onload = res; out.onerror = rej; out.src = src; });
+    return drawToCanvas(out, out.naturalWidth, out.naturalHeight);
+  }
+
+  /* ---------- run ---------- */
+  runBtn.addEventListener("click", async function(){
+    var p = computePlan();
+    if(!p || state.busy) return;
+    state.busy = true; state.cancelled = false;
+    runBtn.disabled = true; cancelBtn.classList.add("show");
+    progressWrap.classList.add("show"); setProgress(0);
+    setStatus("Starting…");
+    try {
+      var working;
+      if(state.mode === "ai" && p.aiUsed){
+        var aiCanvas = await aiUpscale2x(state.img, function(f){ setProgress(f * 85); });
+        if(aiCanvas.width === p.tw && aiCanvas.height === p.th){
+          working = aiCanvas; setProgress(100);
+        } else {
+          setStatus("AI pass done — applying the smooth finish to the exact target size…");
+          working = await smoothResize(aiCanvas, aiCanvas.width, aiCanvas.height, p.tw, p.th,
+            function(f){ setProgress(85 + f * 15); });
+        }
+        state.resultHow = p.steps;
+      } else {
+        setStatus("Resizing…");
+        working = await smoothResize(state.img, state.origW, state.origH, p.tw, p.th,
+          function(f){ setProgress(f * 100); });
+        state.resultHow = p.steps;
+      }
+      if(state.cancelled) throw new Error("CANCELLED");
+      state.resultCanvas = working;
+      setProgress(100);
+      setStatus("Done. Preparing your download…", "ok");
+      await buildExport();
+      showResult(p);
+      setStatus("Done — " + fmtDims(working.width, working.height) + " is ready to download.", "ok");
+    } catch(err){
+      if(state.cancelled || (err && err.message === "CANCELLED")){
+        setStatus("Cancelled. Nothing was changed — your original is untouched.", "");
+        setProgress(0);
+      } else {
+        console.error(err);
+        setStatus("Something went wrong: " + (err && err.message ? err.message : err) + " — for very large outputs, try Smooth Resize or a smaller target.", "err");
+      }
+    } finally {
+      state.busy = false;
+      cancelBtn.classList.remove("show");
+      updatePlan();
+    }
+  });
+
+  cancelBtn.addEventListener("click", function(){
+    state.cancelled = true;
+    if(upscalerInstance && upscalerInstance.cancel){
+      try { upscalerInstance.cancel(); } catch(e){ /* ignore */ }
+    }
+    setStatus("Cancelling…");
+  });
+
+  /* ---------- export & result ---------- */
+  function buildExport(){
+    return new Promise(function(resolve){
+      if(!state.resultCanvas){ resolve(); return; }
+      var canvas = state.resultCanvas;
+      var mime = state.fmt === "jpeg" ? "image/jpeg" : "image/png";
+      var srcCanvas = canvas;
+      if(state.fmt === "jpeg"){
+        // JPEG has no transparency — composite onto white so transparent areas don't turn black
+        srcCanvas = document.createElement("canvas");
+        srcCanvas.width = canvas.width; srcCanvas.height = canvas.height;
+        var ctx = srcCanvas.getContext("2d");
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, srcCanvas.width, srcCanvas.height);
+        ctx.drawImage(canvas, 0, 0);
+      }
+      srcCanvas.toBlob(function(blob){
+        if(!blob){ resolve(); return; }
+        if(state.resultURL) URL.revokeObjectURL(state.resultURL);
+        state.resultBlob = blob;
+        state.resultURL = URL.createObjectURL(blob);
+        var ext = state.fmt === "jpeg" ? "jpg" : "png";
+        var suffix = (state.size === "4k" || state.size === "8k") ? "_" + state.size.toUpperCase() : "_" + state.size;
+        dlBtn.href = state.resultURL;
+        dlBtn.setAttribute("download", state.baseName + suffix + "_upscaled." + ext);
+        dlBtn.classList.remove("disabled");
+        afterImg.src = state.resultURL;
+        dlMeta.textContent = "File: " + fmtBytes(blob.size) + " · " + (state.fmt === "jpeg" ? "JPG" : "PNG");
+        resolve();
+      }, mime, state.fmt === "jpeg" ? state.quality / 100 : undefined);
+    });
+  }
+
+  function showResult(p){
+    beforeImg.src = state.origURL;
+    madeWith.innerHTML = "Made with: <b>" + state.resultHow + "</b>";
+    resultMeta.innerHTML =
+      "<span>Original: <b>" + fmtDims(state.origW, state.origH) + "</b> (" + fmtMP(state.origW, state.origH) + ")</span>" +
+      "<span>Output: <b>" + fmtDims(state.resultCanvas.width, state.resultCanvas.height) + "</b> (" + fmtMP(state.resultCanvas.width, state.resultCanvas.height) + ")</span>";
+    resultWrap.classList.add("show");
+    setCompare(50); compareRange.value = 50;
+    resultWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  /* ---------- comparison slider ---------- */
+  function setCompare(pct){
+    pct = Math.max(0, Math.min(100, pct));
+    beforeLayer.style.clipPath = "inset(0 " + (100 - pct) + "% 0 0)";
+    divider.style.left = pct + "%";
+  }
+  compareRange.addEventListener("input", function(){ setCompare(parseFloat(compareRange.value)); });
+  var dragging = false;
+  function dragTo(clientX){
+    var r = compareBox.getBoundingClientRect();
+    var pct = ((clientX - r.left) / r.width) * 100;
+    setCompare(pct); compareRange.value = pct;
+  }
+  compareBox.addEventListener("pointerdown", function(e){ dragging = true; compareBox.setPointerCapture(e.pointerId); dragTo(e.clientX); });
+  compareBox.addEventListener("pointermove", function(e){ if(dragging) dragTo(e.clientX); });
+  ["pointerup","pointercancel"].forEach(function(ev){ compareBox.addEventListener(ev, function(){ dragging = false; }); });
+
+  /* ---------- AI library availability note ---------- */
+  window.addEventListener("load", function(){
+    if(typeof window.Upscaler === "undefined"){
+      modeload.textContent = "AI library could not be loaded (it needs internet for the first load). Smooth Resize still works.";
+      modeload.classList.add("bad");
+    } else {
+      modeload.textContent = "AI library ready — the model itself downloads on your first AI upscale.";
+    }
+  });
+
+  updatePlan();
+})();
+</script>
+</body>
+</html>
